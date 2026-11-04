@@ -52,6 +52,32 @@ Text-in, **text + audio-out**. No image OCR, no ASR (speech-to-text), and no Wha
 - Confidence scores are LLM-generated and prompt-guided (capped below 100 for non-absolute claims), not independently calibrated against a labeled test set
 - 2 of 12 KB documents cite general public-health consensus rather than a single linkable primary source (disclosed per-document in `kb_sourcing_methodology.md`)
 - Tested against single-claim inputs across all 3 categories, adversarial prompt injection, and Roman Urdu variants; not stress-tested at scale or against compound/ambiguous real-world WhatsApp forwards
+- The prototype is privacy-minimized, not a zero-storage or compliance-certified service. Claims are sent to Alibaba Model Studio for processing and generated speech is sent to gTTS; provider retention and training-use terms must be reviewed before organizational deployment
+- Submitted claims are not intentionally written to the Supabase knowledge-base table. Application logs contain only sanitized failure categories and request IDs, but Render and other infrastructure may retain technical request metadata under their own policies
+- Generated MP3 audio is retained only in process memory for up to 10 minutes or 100 items and is not written to the repository or service filesystem; it is lost when the process restarts
+- The demo limits claim and transliteration inputs to 2,000 characters and applies an in-memory per-client rate limit of 30 requests per 10 minutes
+
+## Privacy and Organizational Use
+
+Do not submit names, CNIC numbers, phone numbers, addresses, patient identifiers,
+medical records, or other confidential information. The application does not
+intentionally persist submitted claim text in its Supabase knowledge-base table
+and does not provide user history. It does not guarantee that external providers
+or hosting infrastructure retain no data.
+
+The current deployment sends claim-related text to Alibaba Model Studio for
+normalization/classification and to gTTS for Urdu speech. Before allowing staff
+to use real organizational data, the organization should review provider terms,
+hosting logs, retention/deletion requirements, access controls and applicable
+privacy obligations. The intended use is public, non-identifying health-claim
+checking under human review.
+
+An optional `GET /admin/summary` endpoint exposes only process-local aggregate
+counters (classifications, clarification requests, knowledge-base matches,
+misses and failures). It is disabled unless `SUMMARY_TOKEN` is configured and
+the caller sends it as the `X-Summary-Token` header. The counters contain no
+claim text, reset when the process restarts, and are not a substitute for an
+approved analytics or audit system.
 
 ## Roadmap
 
@@ -166,7 +192,8 @@ Health-Guard-Urdu/
 ├── app/
 │   ├── main.py          # FastAPI app: demo form, /check-claim, /transliterate, /audio
 │   ├── rag.py           # RAG pipeline: normalization, retrieval, classification
-│   └── tts.py           # gTTS Urdu text-to-speech
+│   ├── privacy.py       # input limits, request IDs and in-memory rate limiting
+│   └── tts.py           # in-memory gTTS Urdu text-to-speech cache
 ├── data/
 │   ├── kb_documents.json           # 12-doc Urdu knowledge base
 │   └── kb_sourcing_methodology.md  # source provenance audit trail
@@ -175,7 +202,6 @@ Health-Guard-Urdu/
 ├── supabase/
 │   ├── schema.sql       # healthguard_kb table + pgvector index
 │   └── match_function.sql  # similarity-search function
-├── audio_output/        # generated MP3s (gitignored)
 ├── .env.example
 ├── requirements.txt
 ├── LICENSE

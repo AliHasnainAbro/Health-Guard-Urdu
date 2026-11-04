@@ -22,3 +22,5 @@ services:
         value: qwen3.6-plus
       - key: FRONTEND_ORIGINS
         sync: false
+      - key: SUMMARY_TOKEN
+        sync: false

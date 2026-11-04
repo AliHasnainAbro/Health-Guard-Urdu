@@ -7,14 +7,25 @@ no WhatsApp/Telegram bot integration in this build.
 
 import os
 import logging
-from pathlib import Path
+from html import escape
 
 import requests
-from fastapi import FastAPI, Form, HTTPException
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 
+from app.privacy import (
+    MAX_CLAIM_LENGTH,
+    MAX_TRANSLITERATION_LENGTH,
+    allow_request,
+    get_summary,
+    new_request_id,
+    record_classification,
+    record_failure,
+    summary_token_matches,
+)
 from app.rag import call_llm, classify_claim, is_roman_script, to_urdu_script
+from app.tts import get_audio as get_cached_audio
 from app.tts import text_to_speech_urdu
 
 logger = logging.getLogger(__name__)
@@ -52,6 +63,11 @@ def demo_form():
     return """
     <html><body style="font-family: sans-serif; max-width: 600px; margin: 40px auto;">
       <h2>HealthGuard Urdu — Demo</h2>
+      <p style="background:#fff3cd;padding:10px;border:1px solid #e0c36b;">
+        Privacy notice: Do not enter names, CNIC numbers, phone numbers, addresses,
+        patient identifiers, medical records, or other sensitive information.
+        Submitted text is processed by external language and speech providers.
+      </p>
       <form action="/check-claim" method="post">
         <textarea name="claim" rows="4" style="width:100%;" dir="rtl"
           placeholder="\u06cc\u06c1\u0627\u06ba \u062f\u0639\u0648\u06cc\u0670 \u0644\u06a9\u06be\u06cc\u06ba..."></textarea><br><br>
@@ -62,16 +78,29 @@ def demo_form():
 
 
 @app.post("/check-claim")
-def check_claim(claim: str = Form(...)):
-    """Full pipeline: classify the claim via RAG, generate TTS audio, return HTML with player."""
+def check_claim(request: Request, claim: str = Form(..., max_length=MAX_CLAIM_LENGTH)):
+    """Classify a claim without intentionally persisting its text."""
+    request_id = new_request_id()
+    client_id = request.client.host if request.client else "unknown"
+    if not allow_request(client_id):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Please try again later.",
+            headers={"Retry-After": "600", "X-Request-ID": request_id},
+        )
     try:
         result = classify_claim(claim)
-    except Exception as exc:
-        logger.exception("Claim classification failed")
+    except Exception:
+        record_failure("classification_failures")
+        logger.error(
+            "Claim classification failed request_id=%s error_type=classification_failure",
+            request_id,
+        )
         raise HTTPException(
             status_code=502,
-            detail=f"Claim classification failed: {exc}",
-        ) from exc
+            detail="Claim classification failed. Please try again later.",
+            headers={"X-Request-ID": request_id},
+        )
 
     # TTS needs actual Urdu script regardless of what script is displayed on screen —
     # gTTS with lang='ur' mispronounces Roman-script (Latin-letter) input badly.
@@ -82,8 +111,21 @@ def check_claim(claim: str = Form(...)):
         except requests.RequestException:
             tts_text = result["counter_message_urdu"]
 
-    audio_path = text_to_speech_urdu(tts_text)
-    audio_file = os.path.basename(audio_path)
+    try:
+        audio_path = text_to_speech_urdu(tts_text)
+    except Exception:
+        record_failure("audio_failures")
+        logger.error(
+            "Audio generation failed request_id=%s error_type=audio_generation_failure",
+            request_id,
+        )
+        raise HTTPException(
+            status_code=502,
+            detail="Audio generation failed. Please try again later.",
+            headers={"X-Request-ID": request_id},
+        )
+    record_classification(result)
+    audio_file = audio_path
 
     framing = result.get("cultural_framing_detected", [])
     sources = result.get("retrieved_sources", [])
@@ -124,14 +166,14 @@ def check_claim(claim: str = Form(...)):
     return HTMLResponse(content=f"""
     <html><body style="font-family: sans-serif; max-width: 600px; margin: 40px auto;" dir="rtl">
       <h2>HealthGuard Urdu &mdash; Result</h2>
-      <p><strong>Claim:</strong> {claim}</p>
-      <p><strong>Category:</strong> {result['category']}</p>
+      <p><strong>Claim:</strong> {escape(claim)}</p>
+      <p><strong>Category:</strong> {escape(str(result['category']))}</p>
       <p><strong>Confidence:</strong> {result['confidence_score']}%</p>
       <p><strong>KB match:</strong> {"Yes" if kb_match else "No"}</p>
       {"<p><strong>Safety notice:</strong> This claim needs clarification before it can be classified.</p>" if needs_clarification else ""}
       <p><strong>Cultural framing:</strong><br>{framing_html}</p>
       <p><strong>Counter-message:</strong><br>
-        <span id="counter-message">{result['counter_message_urdu']}</span><br>
+        <span id="counter-message">{escape(str(result['counter_message_urdu']))}</span><br>
         <button onclick="convertScript()" id="convert-btn" data-target="{convert_target}"
           style="margin-top:6px;">{convert_label}</button>
       </p>
@@ -168,25 +210,60 @@ def check_claim(claim: str = Form(...)):
     """)
 
 
+@app.get("/admin/summary")
+def admin_summary(request: Request):
+    """Return optional aggregate metrics without exposing submitted content."""
+    if not summary_token_matches(request.headers.get("X-Summary-Token")):
+        raise HTTPException(status_code=404, detail="Not found")
+    return get_summary()
+
+
 @app.post("/transliterate")
-def transliterate(text: str = Form(...), target: str = Form(...)):
+def transliterate(
+    request: Request,
+    text: str = Form(..., max_length=MAX_TRANSLITERATION_LENGTH),
+    target: str = Form(...),
+):
     """Convert text between Roman Urdu and Urdu script on demand."""
+    request_id = new_request_id()
+    client_id = request.client.host if request.client else "unknown"
+    if not allow_request(client_id):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Please try again later.",
+            headers={"Retry-After": "600", "X-Request-ID": request_id},
+        )
     if target == "urdu":
-        converted = to_urdu_script(text)
+        try:
+            converted = to_urdu_script(text)
+        except Exception:
+            raise HTTPException(
+                status_code=502,
+                detail="Text conversion failed. Please try again later.",
+                headers={"X-Request-ID": request_id},
+            )
     else:
         prompt = (
             "درج ذیل متن کو رومن اردو میں تبدیل کریں۔ "
             "صرف تبدیل شدہ متن واپس کریں، کوئی وضاحت نہیں:\n\n" + text
         )
-        converted = call_llm(prompt, expect_json=False).strip()
+        try:
+            converted = call_llm(prompt, expect_json=False).strip()
+        except Exception:
+            raise HTTPException(
+                status_code=502,
+                detail="Text conversion failed. Please try again later.",
+                headers={"X-Request-ID": request_id},
+            )
     return {"converted": converted}
 
 
 @app.get("/audio/{filename}")
 def get_audio(filename: str):
-    """Serve generated MP3 files from the audio_output/ directory."""
-    filepath = Path(__file__).parent.parent / "audio_output" / filename
-    if not filepath.exists():
-        from fastapi import HTTPException
+    """Serve non-expired in-memory MP3 bytes."""
+    if not filename.endswith(".mp3") or "/" in filename or "\\" in filename:
         raise HTTPException(status_code=404, detail="Audio file not found")
-    return FileResponse(str(filepath), media_type="audio/mpeg")
+    audio = get_cached_audio(filename)
+    if audio is None:
+        raise HTTPException(status_code=404, detail="Audio file expired or not found")
+    return Response(content=audio, media_type="audio/mpeg")

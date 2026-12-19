@@ -111,21 +111,16 @@ def check_claim(request: Request, claim: str = Form(..., max_length=MAX_CLAIM_LE
         except requests.RequestException:
             tts_text = result["counter_message_urdu"]
 
+    audio_file = None
     try:
-        audio_path = text_to_speech_urdu(tts_text)
+        audio_file = text_to_speech_urdu(tts_text)
     except Exception:
         record_failure("audio_failures")
         logger.error(
             "Audio generation failed request_id=%s error_type=audio_generation_failure",
             request_id,
         )
-        raise HTTPException(
-            status_code=502,
-            detail="Audio generation failed. Please try again later.",
-            headers={"X-Request-ID": request_id},
-        )
     record_classification(result)
-    audio_file = audio_path
 
     framing = result.get("cultural_framing_detected", [])
     sources = result.get("retrieved_sources", [])
@@ -168,8 +163,10 @@ def check_claim(request: Request, claim: str = Form(..., max_length=MAX_CLAIM_LE
       <h2>HealthGuard Urdu &mdash; Result</h2>
       <p><strong>Claim:</strong> {escape(claim)}</p>
       <p><strong>Category:</strong> {escape(str(result['category']))}</p>
-      <p><strong>Confidence:</strong> {result['confidence_score']}%</p>
+      <p><strong>Model confidence estimate:</strong> {result['confidence_score']}%
+        <small>(not an independently validated probability)</small></p>
       <p><strong>KB match:</strong> {"Yes" if kb_match else "No"}</p>
+      <p><strong>Important:</strong> This prototype provides general information, not a diagnosis or medical advice.</p>
       {"<p><strong>Safety notice:</strong> This claim needs clarification before it can be classified.</p>" if needs_clarification else ""}
       <p><strong>Cultural framing:</strong><br>{framing_html}</p>
       <p><strong>Counter-message:</strong><br>
@@ -178,9 +175,7 @@ def check_claim(request: Request, claim: str = Form(..., max_length=MAX_CLAIM_LE
           style="margin-top:6px;">{convert_label}</button>
       </p>
       <p><strong>Listen:</strong><br>
-        <audio controls src="/audio/{audio_file}" style="width:100%; direction:ltr;">
-          Your browser does not support audio.
-        </audio>
+        {f'<audio controls src="/audio/{audio_file}" style="width:100%; direction:ltr;">Your browser does not support audio.</audio>' if audio_file else '<em>Audio is temporarily unavailable. The text result is shown above.</em>'}
       </p>
       <p><strong>Sources:</strong><br>{sources_html}</p>
       <hr>

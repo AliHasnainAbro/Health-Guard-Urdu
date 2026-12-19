@@ -26,8 +26,8 @@ LLM_BASE_URL = os.environ.get(
 LLM_MODEL = os.environ.get("LLM_MODEL", "qwen3.7-max-2026-06-08")
 LLM_FALLBACK_MODEL = os.environ.get("LLM_FALLBACK_MODEL", "").strip()
 
-# Tuned for 12-doc prototype KB: scores range 0.37-0.48 with paraphrase-multilingual-MiniLM.
-# Bump to ~0.5 once KB grows to hundreds of docs and similarity spread widens.
+# Tuned for 12-document prototype KB: score is the fraction of claim tokens present in a document.
+# Revisit the threshold as the knowledge base grows or its content changes.
 RELEVANCE_THRESHOLD = 0.45
 
 _supabase = None
@@ -197,7 +197,7 @@ NORMALIZATION_PROMPT_TEMPLATE = """درج ذیل متن رومن اردو (لا�
 
 
 def normalize_claim(claim: str) -> str:
-    """Transliterate Roman Urdu / English health claims into Urdu script before embedding."""
+    """Transliterate Roman Urdu / English health claims into Urdu script before retrieval."""
     prompt = NORMALIZATION_PROMPT_TEMPLATE.format(text=claim)
     try:
         normalized = call_llm(prompt, expect_json=False).strip()
@@ -297,9 +297,8 @@ def classify_claim(raw_claim: str) -> dict:
     retrieved = []
     top_similarity = 0.0
     if input_is_roman:
-        # Retrieval runs on Urdu script: multilingual embeddings score Roman and Urdu
-        # versions of the same sentence very differently. Transliteration quality also
-        # varies between runs (verb choice like منع/منا/انکار embeds differently), so
+        # Retrieval runs on Urdu script because token overlap between Latin and Urdu
+        # scripts is low. Transliteration quality also varies between runs, so
         # normalize up to 3 times and keep the best-scoring retrieval — one weak
         # translation can no longer lose an otherwise-clear KB match.
         seen_variants = set()

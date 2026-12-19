@@ -1,16 +1,16 @@
 
 # Health-Guard-Urdu
 
-**HealthGuard Urdu** is an AI-powered health-misinformation detection system for Urdu-language content in Pakistan. It takes a user-submitted health claim as **text**, classifies it against a vetted knowledge base using a RAG (Retrieval-Augmented Generation) pipeline, and returns a short, plain-Urdu counter-message as **text plus synthesized audio**.
+**HealthGuard Urdu** is an AI-powered health-misinformation detection system for Urdu-language content in Pakistan. It takes a user-submitted health claim as **text**, retrieves matching entries from a vetted knowledge base, and returns a short, plain-Urdu counter-message as **text plus synthesized audio**.
 
 Developed as a submission for the **2026 IEEE Technology Summit AI Founder Showcase** (Ideation track, Budapest, October 1–2, 2026) and adapted for the **Bano Qabil AI Hackathon Pakistan 2026**, hosted by Alkhidmat Foundation.
 
 ## Project Status
 
-**Complete and working end-to-end.** The full pipeline — Urdu/Roman Urdu claim in, classified verdict + Urdu text counter-message + playable audio out — is implemented and tested across all three knowledge-base categories (polio vaccine, general vaccine, home remedies). A browser demo form is served at `/` for trying it without any API client.
+**Working prototype.** The pipeline accepts Urdu/Roman Urdu claims and returns a classification and text counter-message, with audio when speech generation succeeds. A browser demo form is served at `/` for trying it without any API client.
 
-- **RAG classification** — retrieval from a 12-document vetted Urdu knowledge base (Supabase + pgvector), with a per-document relevance threshold so weak sources never ride along a good match
-- **Roman Urdu support** — LLM-based script normalization with ensemble retrieval, so `polio ke drops...` matches the same KB entries as پولیو کے قطرے...
+- **Knowledge-base retrieval** — the live API ranks entries from a 12-document Urdu knowledge base in Supabase using token overlap and a per-document threshold
+- **Roman Urdu support** — LLM-based script normalization tries up to three Urdu-script variants and keeps the best token-overlap match
 - **Script-aware output** — the counter-message comes back in the script the user wrote in (Roman Urdu in → Roman Urdu out), with a one-click toggle to switch scripts
 - **Verified sources** — KB hits link to their primary source with clickable `[verify]` links where one exists; one document is intentionally left without a specific citation, disclosed in `kb_sourcing_methodology.md`
 - **Urdu TTS** — audio counter-message via gTTS, playable inline in the demo page
@@ -28,11 +28,11 @@ field staff who need safe, shareable Urdu responses.
 ## How It Works
 
 1. **Input** — user submits a health claim as text: Urdu script or Roman Urdu (the script is auto-detected).
-2. **Normalization** — Roman Urdu / English claims are transliterated into standard Urdu script (with established Urdu medical vocabulary) before retrieval, because multilingual embeddings score the two scripts very differently. Retrieval runs on up to three transliteration variants and keeps the best match.
-3. **Retrieval** — the claim is embedded with `sentence-transformers` and matched against a vetted health-facts knowledge base stored in Supabase (Postgres + pgvector). Only documents clearing a similarity threshold are used.
+2. **Normalization** — Roman Urdu / English claims are transliterated into standard Urdu script before retrieval, because token overlap across scripts is low. Retrieval tries up to three transliteration variants and keeps the best match.
+3. **Retrieval** — the API ranks knowledge-base entries by the share of claim tokens found in each entry's title, category, and Urdu content. It only uses entries scoring at least 0.45.
 4. **Classification** — the retrieved context plus the claim go to Qwen through Alibaba Model Studio, which returns a category, confidence score, detected cultural framing patterns (religious authority, traditional-remedy, anti-vaccine), and a short counter-message — in the script the user wrote in.
 5. **Speech** — the counter-message is converted to Urdu audio via gTTS (Google Text-to-Speech).
-6. **Response** — the API returns the classification, the counter-message text, and a playable audio file in one call.
+6. **Response** — the API returns the classification and counter-message text; it includes playable audio when speech generation succeeds.
 
 Roman Urdu terms with multiple health meanings, such as `tika`, `teeka`,
 `tikka`, `teekay`, and `قطرے`, are checked against a domain lexicon before
@@ -41,7 +41,7 @@ the system returns `needs_clarification` instead of a confident classification.
 The knowledge base supports separate vaccine, injection, maternal-health, and
 child-health categories so those meanings can be expanded independently.
 
-If nothing in the knowledge base clears the relevance threshold, the system says so honestly (`KB match: No`, capped confidence, no fabricated sources) and answers from general medical caution.
+If nothing in the knowledge base clears the token-overlap threshold, the system says so honestly (`KB match: No`, capped confidence, no fabricated sources) and answers from general medical caution.
 
 ### Scope of this build
 
@@ -50,11 +50,14 @@ Text-in, **text + audio-out**. No image OCR, no ASR (speech-to-text), and no Wha
 ## Known Limitations
 
 - Confidence scores are LLM-generated and prompt-guided (capped below 100 for non-absolute claims), not independently calibrated against a labeled test set
+- The displayed confidence is a model estimate, not a validated probability; the result page says so.
+- Live retrieval uses token overlap, not vector similarity. It may miss relevant paraphrases, especially when they share few words with a knowledge-base entry.
 - 2 of 12 KB documents cite general public-health consensus rather than a single linkable primary source (disclosed per-document in `kb_sourcing_methodology.md`)
 - Tested against single-claim inputs across all 3 categories, adversarial prompt injection, and Roman Urdu variants; not stress-tested at scale or against compound/ambiguous real-world WhatsApp forwards
 - The prototype is privacy-minimized, not a zero-storage or compliance-certified service. Claims are sent to Alibaba Model Studio for processing and generated speech is sent to gTTS; provider retention and training-use terms must be reviewed before organizational deployment
 - Submitted claims are not intentionally written to the Supabase knowledge-base table. Application logs contain only sanitized failure categories and request IDs, but Render and other infrastructure may retain technical request metadata under their own policies
 - Generated MP3 audio is retained only in process memory for up to 10 minutes or 100 items and is not written to the repository or service filesystem; it is lost when the process restarts
+- If audio generation fails, the API still returns the classification and text result and marks audio as unavailable
 - The demo limits claim and transliteration inputs to 2,000 characters and applies an in-memory per-client rate limit of 30 requests per 10 minutes
 
 ## Privacy and Organizational Use
@@ -83,15 +86,15 @@ approved analytics or audit system.
 
 - **WhatsApp delivery** — the pipeline is already text-in / text+audio-out, matching WhatsApp's interface exactly; a bot front-end puts counter-messages directly into the channel where the misinformation travels
 - **Voice-note input (ASR)** — many WhatsApp health claims arrive as voice notes, not text; speech-to-text extends coverage to that format
-- **Knowledge-base scale-up** — from 12 prototype documents to hundreds (each with a named primary source), raising the relevance threshold from 0.40 as the similarity spread widens
+- **Knowledge-base scale-up** — grow beyond 12 prototype documents, add named primary sources, and re-evaluate the 0.45 token-overlap threshold
 
 ## Tech Stack
 
 | Layer | Technology |
 | --- | --- |
 | API | FastAPI + Uvicorn |
-| Vector store | Supabase (Postgres + pgvector) |
-| Embeddings | sentence-transformers (`paraphrase-multilingual-MiniLM-L12-v2`, 384-dim) |
+| Knowledge base and live retrieval | Supabase Postgres; token-overlap ranking in the API |
+| Offline indexing | sentence-transformers (`paraphrase-multilingual-MiniLM-L12-v2`, 384-dim) creates stored embeddings |
 | LLM classification | Qwen via Alibaba Model Studio (Singapore workspace) |
 | TTS | gTTS (Google Text-to-Speech, Urdu — no API key needed) |
 
@@ -101,7 +104,7 @@ approved analytics or audit system.
 | --- | --- | --- | --- |
 | GET | `/` | Browser demo form (no API client needed) | Implemented |
 | GET | `/health` | Liveness check | Implemented |
-| POST | `/check-claim` | Full pipeline: classify + counter-message + audio in one call | Implemented |
+| POST | `/check-claim` | Classification + counter-message, with audio when available | Implemented |
 | POST | `/transliterate` | On-demand conversion between Roman Urdu and Urdu script | Implemented |
 | GET | `/audio/{filename}` | Serve a generated MP3 counter-message | Implemented |
 
@@ -133,13 +136,14 @@ cp .env.example .env   # then fill in SUPABASE_URL, SUPABASE_SERVICE_KEY, and LL
 
 ### Knowledge base setup (one-time)
 
-1. In the Supabase dashboard SQL editor, run `supabase/schema.sql` (creates the `healthguard_kb` table + pgvector index).
-2. Run `supabase/match_function.sql` (creates the similarity-search function).
-3. Embed and load the knowledge base:
+1. In the Supabase dashboard SQL editor, run `supabase/schema.sql` (creates the `healthguard_kb` table and pgvector index).
+2. Embed and load the knowledge base:
 
 ```bash
 python scripts/index_kb.py   # safe to re-run; clears rows before inserting
 ```
+
+The indexing script stores embeddings, but the live API currently does not use them. It ranks the stored documents with token overlap instead. `supabase/match_function.sql` defines a vector-search function, but the API does not call it.
 
 ### Run
 

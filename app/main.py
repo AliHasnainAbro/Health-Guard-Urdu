@@ -12,7 +12,7 @@ from html import escape
 import requests
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from app.privacy import (
     MAX_CLAIM_LENGTH,
@@ -47,7 +47,7 @@ if frontend_origins:
         allow_origins=frontend_origins,
         allow_credentials=False,
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Accept", "Content-Type"],
     )
 
 
@@ -126,6 +126,20 @@ def check_claim(request: Request, claim: str = Form(..., max_length=MAX_CLAIM_LE
     sources = result.get("retrieved_sources", [])
     kb_match = result.get("knowledge_base_match", False)
     needs_clarification = result.get("needs_clarification", False)
+    if "application/json" in request.headers.get("accept", "").lower():
+        return JSONResponse(
+            content={
+                "category": result.get("category", ""),
+                "confidence_score": result.get("confidence_score"),
+                "counter_message": result.get("counter_message_urdu", ""),
+                "knowledge_base_match": kb_match,
+                "needs_clarification": needs_clarification,
+                "cultural_framing_detected": framing,
+                "retrieved_sources": sources,
+                "audio_url": f"/audio/{audio_file}" if audio_file else None,
+            },
+            headers={"X-Request-ID": request_id},
+        )
 
     # Convert button initial state: offer the script the counter-message is NOT in
     if is_roman_script(claim):

@@ -104,7 +104,7 @@ approved analytics or audit system.
 | --- | --- | --- | --- |
 | GET | `/` | Browser demo form (no API client needed) | Implemented |
 | GET | `/health` | Liveness check | Implemented |
-| POST | `/check-claim` | Classification + counter-message, with audio when available | Implemented |
+| POST | `/check-claim` | HTML for browser forms; JSON when requested with `Accept: application/json` | Implemented |
 | POST | `/transliterate` | On-demand conversion between Roman Urdu and Urdu script | Implemented |
 | GET | `/audio/{filename}` | Serve a generated MP3 counter-message | Implemented |
 

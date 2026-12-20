@@ -3,52 +3,691 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>HealthGuard Urdu</title>
+    <meta name="theme-color" content="#f5f8f6">
+    <title>HealthGuard Urdu — Health claim checker</title>
     <style>
-      body { font-family: sans-serif; max-width: 680px; margin: 40px auto; padding: 0 16px; }
-      textarea { box-sizing: border-box; width: 100%; padding: 10px; }
-      button { cursor: pointer; padding: 8px 14px; }
-      .hint { color: #555; font-size: .9rem; }
+      :root {
+        color-scheme: light;
+        --ink: #19332d;
+        --muted: #62736e;
+        --green: #176b55;
+        --green-dark: #10513f;
+        --green-pale: #e8f3ed;
+        --line: #dce7e1;
+        --paper: #fff;
+        --canvas: #f5f8f6;
+        --amber: #fff5dc;
+        --amber-ink: #715416;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        background:
+          radial-gradient(ellipse at 12% 0%, #e5f1e9 0, transparent 30rem),
+          var(--canvas);
+        color: var(--ink);
+        line-height: 1.55;
+      }
+
+      button, textarea { font: inherit; }
+      button { cursor: pointer; }
+
+      .page { width: min(100% - 32px, 920px); margin: 0 auto; padding: 24px 0 54px; }
+      .topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 42px; }
+      .brand-mark {
+        display: grid;
+        width: 42px;
+        height: 42px;
+        place-items: center;
+        border-radius: 14px;
+        background: var(--green);
+        color: white;
+      }
+      .brand-name { font-size: 1rem; font-weight: 750; letter-spacing: -.02em; }
+      .brand-caption { color: var(--muted); font-size: .78rem; }
+
+      .intro { max-width: 700px; margin-bottom: 24px; }
+      .eyebrow {
+        margin: 0 0 10px;
+        color: var(--green);
+        font-size: .76rem;
+        font-weight: 750;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+      }
+      h1 { margin: 0; font-size: clamp(2rem, 6vw, 3.15rem); line-height: 1.08; letter-spacing: -.055em; }
+      .intro-copy { margin: 14px 0 0; color: var(--muted); font-size: 1.04rem; }
+
+      .privacy-note {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        margin: 24px 0 18px;
+        padding: 13px 15px;
+        border: 1px solid #e8dcae;
+        border-radius: 12px;
+        background: var(--amber);
+        color: var(--amber-ink);
+        font-size: .88rem;
+      }
+      .privacy-note strong { display: block; margin-bottom: 2px; }
+
+      .panel {
+        padding: clamp(18px, 4vw, 28px);
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        background: var(--paper);
+        box-shadow: 0 18px 48px #19332d0c;
+      }
+      .field-label { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 9px; font-size: .92rem; font-weight: 700; }
+      .counter { color: var(--muted); font-size: .8rem; font-weight: 500; }
+      textarea {
+        display: block;
+        width: 100%;
+        min-height: 145px;
+        resize: vertical;
+        padding: 15px;
+        border: 1px solid #cbd9d1;
+        border-radius: 12px;
+        background: #fcfdfc;
+        color: var(--ink);
+        font-size: 1rem;
+        line-height: 1.7;
+      }
+      textarea:focus { outline: 3px solid #176b5525; border-color: var(--green); }
+      textarea::placeholder { color: #8a9a94; }
+      .field-hint { margin: 8px 0 0; color: var(--muted); font-size: .82rem; }
+      .script-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 17px 0 9px; }
+      .script-row-label { color: var(--muted); font-size: .82rem; font-weight: 650; }
+      .script-switch { display: inline-flex; gap: 3px; padding: 4px; border: 1px solid var(--line); border-radius: 11px; background: #f4f7f5; }
+      .script-button {
+        min-height: 34px;
+        padding: 0 11px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--muted);
+        font-size: .8rem;
+        font-weight: 650;
+      }
+      .script-button.is-active { background: white; color: var(--green-dark); box-shadow: 0 1px 4px #19332d1c; }
+      .sample-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 21px; }
+      .sample-title-row strong { font-size: .86rem; }
+      .sample-title-row span { color: var(--muted); font-size: .76rem; }
+      .sample-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 10px 0 20px; }
+      .sample-button {
+        display: flex;
+        min-height: 106px;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 9px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fff;
+        color: var(--ink);
+        text-align: left;
+        transition: border-color .16s ease, transform .16s ease, box-shadow .16s ease;
+      }
+      .sample-button:hover { transform: translateY(-2px); border-color: var(--green); box-shadow: 0 7px 16px #19332d0d; }
+      .sample-kicker { color: var(--green); font-size: .69rem; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+      .sample-claim { font-size: .8rem; line-height: 1.45; }
+      .secondary-button {
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: #fff;
+        color: var(--ink);
+        font-size: .82rem;
+        padding: 8px 11px;
+      }
+      .secondary-button:hover { border-color: var(--green); color: var(--green-dark); }
+      .clear-button { border: 0; background: transparent; color: var(--green-dark); font-size: .78rem; }
+      .actions { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+      .submit-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        min-height: 48px;
+        padding: 0 20px;
+        border: 0;
+        border-radius: 11px;
+        background: var(--green);
+        color: white;
+        font-weight: 720;
+      }
+      .submit-button:hover:not(:disabled) { background: var(--green-dark); }
+      .submit-button:disabled { cursor: wait; opacity: .7; }
+      .spinner { width: 15px; height: 15px; border: 2px solid #ffffff66; border-top-color: white; border-radius: 50%; animation: spin .7s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .wake-hint { margin: 0; color: var(--muted); font-size: .78rem; text-align: right; }
+      .status { min-height: 1.5rem; margin: 12px 0 0; color: var(--muted); font-size: .9rem; }
+      .status.error { color: #a33b32; }
+
+      .result { margin-top: 20px; }
+      .result-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+      .result-heading h2 { margin: 0; font-size: 1.25rem; letter-spacing: -.02em; }
+      .badges { display: flex; flex-wrap: wrap; gap: 7px; }
+      .badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 5px 10px; background: var(--green-pale); color: var(--green-dark); font-size: .76rem; font-weight: 700; }
+      .badge.neutral { background: #f0f2f1; color: #56635e; }
+      .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .claim-summary { margin: 0 0 14px; padding: 13px 15px; border-radius: 11px; background: #f5f8f6; }
+      .claim-summary-label { margin: 0 0 3px; color: var(--muted); font-size: .76rem; font-weight: 650; }
+      .claim-summary-text { margin: 0; overflow-wrap: anywhere; }
+      .result-cell { padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+      .result-label { margin: 0 0 4px; color: var(--muted); font-size: .78rem; font-weight: 650; }
+      .result-value { margin: 0; font-size: 1rem; font-weight: 700; }
+      .confidence-note, .safety-note { color: var(--muted); font-size: .8rem; }
+      .safety-note { margin: 15px 0 0; padding: 11px 13px; border-radius: 10px; background: #f4f6f5; }
+      .clarification { margin-top: 14px; padding: 13px 15px; border-left: 3px solid #d59b22; border-radius: 8px; background: #fff8e9; }
+      .framing { margin-top: 14px; }
+      .framing-list { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 7px; }
+      .message-box { margin-top: 18px; padding: 17px; border-radius: 14px; background: var(--green-pale); }
+      .message-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+      .message-head h3, .sources h3 { margin: 0; font-size: .96rem; }
+      .message-text { margin: 0; color: #173c30; font-size: 1.16rem; line-height: 1.9; overflow-wrap: anywhere; }
+      .message-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+      .media { margin-top: 17px; }
+      .media audio { display: block; width: 100%; margin-top: 8px; }
+      .audio-unavailable { color: var(--muted); font-size: .88rem; }
+      .sources { margin-top: 22px; }
+      .source-list { display: grid; gap: 10px; margin-top: 11px; }
+      .source-item { padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; }
+      .source-title { margin: 0; font-weight: 700; }
+      .source-citation { margin: 4px 0 0; color: var(--muted); font-size: .82rem; }
+      .source-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 7px; }
+      .source-links a { color: var(--green-dark); font-size: .82rem; font-weight: 700; }
+      .no-sources { margin: 10px 0 0; color: var(--muted); font-size: .88rem; }
+      .result-tabs { display: flex; gap: 5px; margin-bottom: 17px; padding: 4px; border-radius: 11px; background: #f2f6f3; }
+      .result-tab { flex: 1; padding: 9px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: .86rem; font-weight: 650; }
+      .result-tab[aria-selected="true"] { background: white; color: var(--green-dark); box-shadow: 0 1px 4px #19332d1c; }
+      .sources-intro { margin: -5px 0 13px; color: var(--muted); font-size: .86rem; }
+      .reset-row { display: flex; justify-content: center; margin-top: 20px; }
+      .how-it-works { margin-top: 18px; border: 1px solid var(--line); border-radius: 16px; background: #ffffffc9; }
+      .how-it-works summary { padding: 15px 17px; cursor: pointer; color: var(--green-dark); font-size: .9rem; font-weight: 700; }
+      .how-content { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 0 17px 17px; }
+      .how-step { padding: 12px; border-radius: 11px; background: #f4f8f5; }
+      .how-step strong { display: block; margin-bottom: 4px; font-size: .8rem; }
+      .how-step span { color: var(--muted); font-size: .76rem; line-height: 1.5; }
+      .footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: .78rem; }
+      [hidden] { display: none !important; }
+
+      @media (max-width: 560px) {
+        .page { width: min(100% - 22px, 760px); padding-top: 18px; }
+        .topbar { margin-bottom: 30px; }
+        .actions { align-items: flex-start; flex-direction: column; }
+        .wake-hint { text-align: left; }
+        .result-grid { grid-template-columns: 1fr; }
+        .message-head { align-items: flex-start; flex-direction: column; }
+        .sample-grid, .how-content { grid-template-columns: 1fr; }
+        .sample-button { min-height: 78px; }
+      }
     </style>
   </head>
   <body>
-    <h1>HealthGuard Urdu</h1>
-    <p>Urdu and Roman Urdu health-claim checker.</p>
-    <p class="hint">The first request may take up to a minute while the free Render service wakes up.</p>
-    <form id="claim-form">
-      <textarea name="claim" rows="5" dir="auto" required
-        placeholder="یہاں دعویٰ لکھیں یا Roman Urdu استعمال کریں..."></textarea>
-      <br><br>
-      <button type="submit">Check claim</button>
-    </form>
-    <p id="status" role="status"></p>
+    <main class="page">
+      <header class="topbar">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none">
+            <path d="M12 3.2 19 6v5.3c0 4.7-3 7.8-7 9.5-4-1.7-7-4.8-7-9.5V6l7-2.8Z" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">HealthGuard Urdu</div>
+          <div class="brand-caption">Urdu &amp; Roman Urdu health-claim checker</div>
+        </div>
+      </header>
+
+      <section class="intro" aria-labelledby="page-title">
+        <p class="eyebrow">Clear answers, in your language</p>
+        <h1 id="page-title">Check a health claim.</h1>
+        <p class="intro-copy">Enter a claim in Urdu or Roman Urdu. Get a short response, supporting sources when available, and Urdu audio.</p>
+      </section>
+
+      <aside class="privacy-note">
+        <span aria-hidden="true">ⓘ</span>
+        <div><strong>Use public, non-identifying claims only.</strong>Do not enter names, phone numbers, patient details, or medical records. Text is processed by external providers.</div>
+      </aside>
+
+      <section class="panel" aria-labelledby="form-title">
+        <form id="claim-form">
+          <div class="field-label">
+            <label id="form-title" for="claim">Your health claim</label>
+            <span class="counter"><span id="counter">0</span> / 2000 <button class="clear-button" id="clear-button" type="button" hidden>Clear</button></span>
+          </div>
+          <textarea id="claim" name="claim" maxlength="2000" dir="auto" required
+            placeholder="یہاں دعویٰ لکھیں یا Roman Urdu استعمال کریں..."></textarea>
+          <div class="script-row">
+            <span class="script-row-label">Input script</span>
+            <div class="script-switch" role="group" aria-label="Choose text direction">
+              <button class="script-button is-active" type="button" data-mode="auto" aria-pressed="true">Auto</button>
+              <button class="script-button" type="button" data-mode="urdu" aria-pressed="false">اردو</button>
+              <button class="script-button" type="button" data-mode="roman" aria-pressed="false">Roman</button>
+            </div>
+          </div>
+          <p class="field-hint">Paste or type a public health claim. Script is detected automatically unless you choose a direction.</p>
+          <div class="sample-title-row">
+            <strong>Need an example?</strong>
+            <span>Tap one to fill the checker</span>
+          </div>
+          <div class="sample-grid" aria-label="Sample claims">
+            <button class="sample-button" type="button" data-mode="urdu" data-sample="پولیو کے قطرے بچوں کو بانجھ کر دیتے ہیں">
+              <span class="sample-kicker">Vaccine myth · اردو</span>
+              <span class="sample-claim" dir="rtl">پولیو کے قطرے بچوں کو بانجھ کر دیتے ہیں</span>
+            </button>
+            <button class="sample-button" type="button" data-mode="roman" data-sample="polio ke drops bachon ko banjh kar dete hain">
+              <span class="sample-kicker">Vaccine myth · Roman Urdu</span>
+              <span class="sample-claim">polio ke drops bachon ko banjh kar dete hain</span>
+            </button>
+            <button class="sample-button" type="button" data-mode="urdu" data-sample="گھریلو ٹوٹکے وائرل بیماری کا علاج کر سکتے ہیں">
+              <span class="sample-kicker">Home remedy · اردو</span>
+              <span class="sample-claim" dir="rtl">گھریلو ٹوٹکے وائرل بیماری کا علاج کر سکتے ہیں</span>
+            </button>
+          </div>
+          <div class="actions">
+            <button class="submit-button" id="submit-button" type="submit">
+              <span class="spinner" id="spinner" aria-hidden="true" hidden></span>
+              <span id="submit-label">Check claim</span>
+              <span aria-hidden="true">→</span>
+            </button>
+            <p class="wake-hint">The free demo server may take a moment to wake up.</p>
+          </div>
+        </form>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="panel result" id="result" aria-labelledby="result-title" hidden>
+        <div class="result-heading">
+          <h2 id="result-title">Your result</h2>
+          <div class="badges">
+            <span class="badge" id="kb-badge"></span>
+            <span class="badge neutral">Prototype result</span>
+          </div>
+        </div>
+        <div class="result-tabs" role="tablist" aria-label="Result views">
+          <button class="result-tab" id="summary-tab" type="button" role="tab" aria-selected="true" aria-controls="summary-pane">Summary</button>
+          <button class="result-tab" id="sources-tab" type="button" role="tab" aria-selected="false" aria-controls="sources-pane">Evidence &amp; sources</button>
+        </div>
+        <div id="summary-pane" role="tabpanel" aria-labelledby="summary-tab">
+          <div class="claim-summary">
+            <p class="claim-summary-label">Claim checked</p>
+            <p class="claim-summary-text" id="claim-summary-text" dir="auto"></p>
+          </div>
+          <div class="result-grid">
+            <div class="result-cell">
+              <p class="result-label">Category</p>
+              <p class="result-value" id="category" dir="auto"></p>
+            </div>
+            <div class="result-cell">
+              <p class="result-label">Model confidence estimate</p>
+              <p class="result-value" id="confidence"></p>
+              <small class="confidence-note">Not an independently validated probability.</small>
+            </div>
+          </div>
+          <div class="clarification" id="clarification" hidden>
+            The wording needs clarification before the claim can be classified.
+          </div>
+          <div class="framing" id="framing" hidden>
+            <p class="result-label">Possible framing detected</p>
+            <div class="framing-list" id="framing-list"></div>
+          </div>
+          <p class="safety-note">General information only—not a diagnosis or medical advice. For personal health concerns, contact a qualified health professional.</p>
+
+          <div class="message-box">
+            <div class="message-head">
+              <h3>Suggested counter-message</h3>
+            </div>
+            <p class="message-text" id="counter-message" dir="auto"></p>
+            <div class="message-actions">
+              <button class="secondary-button" id="copy-button" type="button">Copy</button>
+              <button class="secondary-button" id="share-button" type="button">Share</button>
+              <button class="secondary-button" id="script-button" type="button">Convert script</button>
+            </div>
+          </div>
+
+          <div class="media" id="audio-section">
+            <strong>Listen in Urdu</strong>
+            <audio id="audio-player" controls preload="none" hidden></audio>
+            <p class="audio-unavailable" id="audio-unavailable" hidden>Audio is temporarily unavailable. The text result is still shown above.</p>
+          </div>
+          <div class="reset-row">
+            <button class="secondary-button" id="another-button" type="button">Check another claim</button>
+          </div>
+        </div>
+
+        <div id="sources-pane" role="tabpanel" aria-labelledby="sources-tab" hidden>
+          <section class="sources" aria-labelledby="sources-title">
+            <h3 id="sources-title">Evidence &amp; sources</h3>
+            <p class="sources-intro" id="sources-intro"></p>
+            <div class="source-list" id="source-list"></div>
+          </section>
+        </div>
+      </section>
+
+      <details class="how-it-works">
+        <summary>How does this checker work?</summary>
+        <div class="how-content">
+          <div class="how-step"><strong>1 · Understand</strong><span>Urdu and Roman Urdu terms are checked, and unclear vaccine or injection wording may trigger a clarification.</span></div>
+          <div class="how-step"><strong>2 · Find context</strong><span>The claim is compared with a small health knowledge base. A match is not guaranteed.</span></div>
+          <div class="how-step"><strong>3 · Explain</strong><span>An AI model prepares a short message. Review the sources and ask a health professional for personal advice.</span></div>
+        </div>
+      </details>
+
+      <footer class="footer">HealthGuard Urdu is an early prototype. It can miss relevant claims and has not been clinically validated. Check sources and consult qualified health workers.</footer>
+    </main>
+
     <script>
       const BACKEND_URL = "https://health-guard-urdu.onrender.com";
       const form = document.getElementById("claim-form");
+      const claimInput = document.getElementById("claim");
+      const counter = document.getElementById("counter");
+      const submitButton = document.getElementById("submit-button");
+      const submitLabel = document.getElementById("submit-label");
+      const spinner = document.getElementById("spinner");
       const status = document.getElementById("status");
+      const resultPanel = document.getElementById("result");
+      const message = document.getElementById("counter-message");
+      const scriptButton = document.getElementById("script-button");
+      const summaryTab = document.getElementById("summary-tab");
+      const sourcesTab = document.getElementById("sources-tab");
+      const summaryPane = document.getElementById("summary-pane");
+      const sourcesPane = document.getElementById("sources-pane");
+      let nextScriptTarget = "urdu";
+
+      claimInput.addEventListener("input", () => {
+        counter.textContent = claimInput.value.length;
+        document.getElementById("clear-button").hidden = !claimInput.value;
+      });
+
+      function setInputMode(mode) {
+        document.querySelectorAll("[data-mode]").forEach((button) => {
+          if (!button.classList.contains("sample-button")) {
+            const active = button.dataset.mode === mode;
+            button.classList.toggle("is-active", active);
+            button.setAttribute("aria-pressed", String(active));
+          }
+        });
+        claimInput.dir = mode === "auto" ? "auto" : mode === "urdu" ? "rtl" : "ltr";
+        claimInput.placeholder = mode === "urdu"
+          ? "یہاں اپنا صحت سے متعلق دعویٰ لکھیں..."
+          : mode === "roman"
+            ? "Apna health claim yahan likhein..."
+            : "یہاں دعویٰ لکھیں یا Roman Urdu استعمال کریں...";
+      }
+
+      document.querySelectorAll(".script-button").forEach((button) => {
+        button.addEventListener("click", () => setInputMode(button.dataset.mode));
+      });
+
+      document.getElementById("clear-button").addEventListener("click", () => {
+        claimInput.value = "";
+        claimInput.dispatchEvent(new Event("input"));
+        claimInput.focus();
+      });
+
+      document.querySelectorAll("[data-sample]").forEach((button) => {
+        button.addEventListener("click", () => {
+          setInputMode(button.dataset.mode);
+          claimInput.value = button.dataset.sample;
+          claimInput.dispatchEvent(new Event("input"));
+          claimInput.focus();
+        });
+      });
+
+      function selectResultTab(selected) {
+        const showSummary = selected === "summary";
+        summaryTab.setAttribute("aria-selected", String(showSummary));
+        sourcesTab.setAttribute("aria-selected", String(!showSummary));
+        summaryTab.tabIndex = showSummary ? 0 : -1;
+        sourcesTab.tabIndex = showSummary ? -1 : 0;
+        summaryPane.hidden = !showSummary;
+        sourcesPane.hidden = showSummary;
+      }
+
+      summaryTab.addEventListener("click", () => selectResultTab("summary"));
+      sourcesTab.addEventListener("click", () => selectResultTab("sources"));
+      [summaryTab, sourcesTab].forEach((tab) => {
+        tab.addEventListener("keydown", (event) => {
+          if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+            event.preventDefault();
+            const nextTab = tab === summaryTab ? sourcesTab : summaryTab;
+            selectResultTab(nextTab === summaryTab ? "summary" : "sources");
+            nextTab.focus();
+          }
+        });
+      });
+
+      function isRoman(text) {
+        const urduCount = (text.match(/[\u0600-\u06FF]/g) || []).length;
+        const latinCount = (text.match(/[a-z]/gi) || []).length;
+        return latinCount > urduCount;
+      }
+
+      function safeHttpUrl(value) {
+        try {
+          const url = new URL(value);
+          return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+        } catch {
+          return null;
+        }
+      }
+
+      function appendSource(source) {
+        const item = document.createElement("article");
+        item.className = "source-item";
+        const title = document.createElement("p");
+        title.className = "source-title";
+        title.textContent = source.title || "Health information source";
+        item.append(title);
+
+        const raw = source.source_url || "";
+        const [citation, linksPart] = raw.includes(" ||| ") ? raw.split(" ||| ", 2) : [raw, ""];
+        if (citation && !/^https?:\/\//i.test(citation)) {
+          const citationText = document.createElement("p");
+          citationText.className = "source-citation";
+          citationText.textContent = citation;
+          item.append(citationText);
+        }
+
+        const links = (linksPart || (/^https?:\/\//i.test(raw) ? raw : ""))
+          .split(";")
+          .map((value) => safeHttpUrl(value.trim()))
+          .filter(Boolean);
+        if (links.length) {
+          const linkRow = document.createElement("div");
+          linkRow.className = "source-links";
+          links.forEach((url, index) => {
+            const link = document.createElement("a");
+            link.href = url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = links.length > 1 ? `Verify source ${index + 1}` : "Verify source";
+            linkRow.append(link);
+          });
+          item.append(linkRow);
+        }
+        document.getElementById("source-list").append(item);
+      }
+
+      function showResult(data, originalClaim) {
+        document.getElementById("claim-summary-text").textContent = originalClaim;
+        document.getElementById("category").textContent = data.category || "Uncategorized";
+        const confidence = Number(data.confidence_score);
+        document.getElementById("confidence").textContent =
+          Number.isFinite(confidence) ? `${confidence}%` : "Unavailable";
+        const kbBadge = document.getElementById("kb-badge");
+        kbBadge.textContent = data.knowledge_base_match
+          ? "Knowledge-base match"
+          : "No verified match";
+        kbBadge.classList.toggle("neutral", !data.knowledge_base_match);
+        document.getElementById("clarification").hidden = !data.needs_clarification;
+        const framingList = document.getElementById("framing-list");
+        framingList.replaceChildren();
+        const framing = Array.isArray(data.cultural_framing_detected)
+          ? data.cultural_framing_detected
+          : [];
+        framing.forEach((value) => {
+          const badge = document.createElement("span");
+          badge.className = "badge neutral";
+          badge.textContent = value;
+          framingList.append(badge);
+        });
+        document.getElementById("framing").hidden = framing.length === 0;
+        message.textContent = data.counter_message || "No counter-message was returned.";
+        nextScriptTarget = isRoman(originalClaim) ? "urdu" : "roman";
+        scriptButton.textContent = nextScriptTarget === "urdu"
+          ? "Show in Urdu script"
+          : "Show in Roman Urdu";
+
+        const audioPlayer = document.getElementById("audio-player");
+        const audioUnavailable = document.getElementById("audio-unavailable");
+        const audioUrl = data.audio_url ? safeHttpUrl(new URL(data.audio_url, BACKEND_URL).href) : null;
+        audioPlayer.hidden = !audioUrl;
+        audioUnavailable.hidden = Boolean(audioUrl);
+        if (audioUrl) {
+          audioPlayer.src = audioUrl;
+        } else {
+          audioPlayer.removeAttribute("src");
+        }
+
+        const sourceList = document.getElementById("source-list");
+        sourceList.replaceChildren();
+        const sources = Array.isArray(data.retrieved_sources) ? data.retrieved_sources : [];
+        sourcesTab.textContent = `Evidence & sources${sources.length ? ` (${sources.length})` : ""}`;
+        document.getElementById("sources-intro").textContent = data.knowledge_base_match && sources.length
+          ? "These knowledge-base entries informed the response. Open the source links to review them."
+          : "No matching knowledge-base source was used for this response.";
+        if (data.knowledge_base_match && sources.length) {
+          sources.forEach(appendSource);
+        } else {
+          const noSources = document.createElement("p");
+          noSources.className = "no-sources";
+          noSources.textContent = "No relevant verified knowledge-base source was found. Treat this as general caution, not a source-backed fact-check.";
+          sourceList.append(noSources);
+        }
+        selectResultTab("summary");
+        resultPanel.hidden = false;
+        resultPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+
+      document.getElementById("audio-player").addEventListener("error", () => {
+        document.getElementById("audio-player").hidden = true;
+        document.getElementById("audio-unavailable").hidden = false;
+      });
+
+      document.getElementById("another-button").addEventListener("click", () => {
+        claimInput.value = "";
+        claimInput.dispatchEvent(new Event("input"));
+        resultPanel.hidden = true;
+        claimInput.focus();
+        document.getElementById("claim-form").scrollIntoView({ behavior: "smooth", block: "center" });
+      });
 
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
-        status.textContent = "Checking claim. The free backend may need a moment to wake up...";
-        const body = new URLSearchParams(new FormData(form));
+        const originalClaim = claimInput.value.trim();
+        if (!originalClaim) return;
+        resultPanel.hidden = true;
+        status.classList.remove("error");
+        status.textContent = "Checking the claim. This may take a little while...";
+        submitButton.disabled = true;
+        submitLabel.textContent = "Checking…";
+        spinner.hidden = false;
+
         try {
           const response = await fetch(`${BACKEND_URL}/check-claim`, {
             method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body
+            headers: {
+              "Accept": "application/json",
+              "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: new URLSearchParams({ claim: originalClaim })
           });
-          if (!response.ok) throw new Error(`Request failed (${response.status})`);
-          let html = await response.text();
-          html = html.replaceAll('href="/', `href="${BACKEND_URL}/`);
-          html = html.replaceAll('src="/', `src="${BACKEND_URL}/`);
-          html = html.replaceAll("fetch('/transliterate'", `fetch('${BACKEND_URL}/transliterate'`);
-          document.open();
-          document.write(html);
-          document.close();
+          const contentType = response.headers.get("content-type") || "";
+          const data = contentType.includes("application/json") ? await response.json() : null;
+          if (!response.ok) {
+            throw new Error(data?.detail || `Request failed (${response.status})`);
+          }
+          if (!data) throw new Error("The server returned an unexpected response. Please try again.");
+          showResult(data, originalClaim);
+          status.textContent = "Result ready.";
         } catch (error) {
-          status.textContent = `${error.message}. Please try again after the backend wakes up.`;
+          status.classList.add("error");
+          status.textContent = `${error.message || "Could not check the claim."} Please try again after the backend wakes up.`;
+        } finally {
+          submitButton.disabled = false;
+          submitLabel.textContent = "Check claim";
+          spinner.hidden = true;
         }
       });
+
+      scriptButton.addEventListener("click", async () => {
+        scriptButton.disabled = true;
+        status.classList.remove("error");
+        status.textContent = "Converting the counter-message...";
+        try {
+          const response = await fetch(`${BACKEND_URL}/transliterate`, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              text: message.textContent,
+              target: nextScriptTarget
+            })
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.detail || `Conversion failed (${response.status})`);
+          message.textContent = data.converted;
+          nextScriptTarget = nextScriptTarget === "urdu" ? "roman" : "urdu";
+          scriptButton.textContent = nextScriptTarget === "urdu"
+            ? "Show in Urdu script"
+            : "Show in Roman Urdu";
+          status.textContent = "Counter-message converted.";
+        } catch (error) {
+          status.classList.add("error");
+          status.textContent = error.message || "Could not convert the counter-message.";
+        } finally {
+          scriptButton.disabled = false;
+        }
+      });
+
+      document.getElementById("copy-button").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(message.textContent);
+          status.classList.remove("error");
+          status.textContent = "Counter-message copied.";
+        } catch {
+          status.classList.add("error");
+          status.textContent = "Copy is unavailable in this browser. Select the message and copy it manually.";
+        }
+      });
+
+      document.getElementById("share-button").addEventListener("click", async () => {
+        try {
+          if (navigator.share) {
+            await navigator.share({
+              title: "HealthGuard Urdu counter-message",
+              text: message.textContent
+            });
+            status.classList.remove("error");
+            status.textContent = "Counter-message shared.";
+          } else {
+            await navigator.clipboard.writeText(message.textContent);
+            status.classList.remove("error");
+            status.textContent = "Sharing is unavailable here, so the message was copied instead.";
+          }
+        } catch (error) {
+          if (error.name === "AbortError") return;
+          status.classList.add("error");
+          status.textContent = "Could not share the counter-message. You can copy it instead.";
+        }
+      });
+
+      setInputMode("auto");
     </script>
   </body>
 </html>

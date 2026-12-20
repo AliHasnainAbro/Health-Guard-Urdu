@@ -1,6 +1,8 @@
+import json
 import os
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 
 
 with patch.dict(
@@ -14,6 +16,13 @@ with patch.dict(
 
 
 class ClaimResponseTests(unittest.TestCase):
+    @staticmethod
+    def make_request(accept=""):
+        return SimpleNamespace(
+            client=SimpleNamespace(host="test-client"),
+            headers={"accept": accept},
+        )
+
     @patch("app.main.record_classification")
     @patch("app.main.record_failure")
     @patch("app.main.text_to_speech_urdu", side_effect=RuntimeError("TTS unavailable"))
@@ -33,13 +42,9 @@ class ClaimResponseTests(unittest.TestCase):
     def test_classification_is_returned_when_audio_generation_fails(
         self, _allow_request, _classify_claim, _tts, record_failure, _record_classification
     ):
-        request = type(
-            "RequestStub",
-            (),
-            {"client": type("ClientStub", (), {"host": "test-client"})()},
-        )()
-
-        response = main.check_claim(request, "یہ ایک آزمائشی دعویٰ ہے")
+        response = main.check_claim(
+            self.make_request(), "یہ ایک آزمائشی دعویٰ ہے"
+        )
         body = response.body.decode("utf-8")
 
         self.assertEqual(response.status_code, 200)
@@ -50,6 +55,39 @@ class ClaimResponseTests(unittest.TestCase):
         self.assertIn("not an independently validated probability", body)
         self.assertIn("not a diagnosis or medical advice", body)
         record_failure.assert_called_once_with("audio_failures")
+
+    @patch("app.main.record_classification")
+    @patch("app.main.text_to_speech_urdu", return_value="sample.mp3")
+    @patch(
+        "app.main.classify_claim",
+        return_value={
+            "category": "پولیو ویکسین",
+            "confidence_score": 82,
+            "counter_message_urdu": "یہ ایک آزمائشی پیغام ہے",
+            "knowledge_base_match": True,
+            "retrieved_sources": [
+                {"title": "WHO source", "source_url": "WHO report ||| https://example.org/report"}
+            ],
+            "cultural_framing_detected": ["anti-vaccine"],
+            "needs_clarification": False,
+        },
+    )
+    @patch("app.main.allow_request", return_value=True)
+    def test_json_response_contains_result_sources_and_audio_url(
+        self, _allow_request, _classify_claim, _tts, _record_classification
+    ):
+        response = main.check_claim(
+            self.make_request("application/json"),
+            "یہ ایک آزمائشی دعویٰ ہے",
+        )
+        body = json.loads(response.body)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.media_type, "application/json")
+        self.assertEqual(body["category"], "پولیو ویکسین")
+        self.assertEqual(body["confidence_score"], 82)
+        self.assertEqual(body["retrieved_sources"][0]["title"], "WHO source")
+        self.assertEqual(body["audio_url"], "/audio/sample.mp3")
 
 
 if __name__ == "__main__":

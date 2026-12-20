@@ -139,9 +139,10 @@ cp .env.example .env   # then fill in SUPABASE_URL, SUPABASE_SERVICE_KEY, and LL
 
 ### Knowledge base setup (one-time)
 
-1. In the Supabase dashboard SQL editor, run `supabase/schema.sql` (creates the `healthguard_kb` table and pgvector index).
-2. Run `supabase/match_function.sql` to create or update the vector-search function and restrict RPC execution to `service_role`.
-3. Embed and load the knowledge base:
+1. In the Supabase dashboard SQL editor, run `supabase/schema.sql` (creates the `healthguard_kb` table and pgvector index with RLS and least-privilege grants).
+2. Run `supabase/match_function.sql` to create or update the vector-search function.
+3. Run `supabase/security_hardening.sql` to reapply least-privilege table and RPC grants and remove public execution from any `rls_auto_enable()` function.
+4. Embed and load the knowledge base:
 
 ```bash
 python scripts/index_kb.py   # safe to re-run; clears rows before inserting
@@ -245,8 +246,9 @@ Health-Guard-Urdu/
 ├── scripts/
 │   └── index_kb.py      # embed + load KB into Supabase (re-runnable)
 ├── supabase/
-│   ├── schema.sql       # healthguard_kb table + pgvector index
-│   └── match_function.sql  # similarity-search function
+│   ├── schema.sql       # healthguard_kb table, RLS/grants + pgvector index
+│   ├── match_function.sql  # similarity-search function
+│   └── security_hardening.sql # least-privilege grants for existing projects
 ├── .env.example
 ├── requirements.txt
 ├── LICENSE

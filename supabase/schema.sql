@@ -18,6 +18,13 @@ create table if not exists healthguard_kb (
     created_at timestamptz default now()
 );
 
+-- The backend uses the service_role key; browser roles must not access the KB.
+alter table public.healthguard_kb enable row level security;
+revoke all on table public.healthguard_kb from public, anon, authenticated;
+grant select, insert, update, delete on table public.healthguard_kb to service_role;
+revoke all on sequence public.healthguard_kb_id_seq from public, anon, authenticated;
+grant usage, select, update on sequence public.healthguard_kb_id_seq to service_role;
+
 -- Index for fast similarity search (cosine distance)
 -- lists should be ~sqrt(n) for small tables; bump to 100 once KB exceeds ~1000 rows.
 create index if not exists healthguard_kb_embedding_idx

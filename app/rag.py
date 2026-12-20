@@ -4,6 +4,8 @@ classification with cultural framing checks -> structured output.
 """
 
 import json
+import logging
+import math
 import os
 import re
 import time
@@ -12,9 +14,12 @@ import requests
 from dotenv import load_dotenv
 from supabase import create_client
 
+from app.embedding_config import EMBEDDING_DIMENSION, EMBEDDING_MODEL_NAME
 from app.lexicon import interpret_claim
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_SERVICE_KEY = os.environ["SUPABASE_SERVICE_KEY"]
@@ -26,9 +31,23 @@ LLM_BASE_URL = os.environ.get(
 LLM_MODEL = os.environ.get("LLM_MODEL", "qwen3.7-max-2026-06-08")
 LLM_FALLBACK_MODEL = os.environ.get("LLM_FALLBACK_MODEL", "").strip()
 
-# Tuned for 12-document prototype KB: score is the fraction of claim tokens present in a document.
-# Revisit the threshold as the knowledge base grows or its content changes.
-RELEVANCE_THRESHOLD = 0.45
+# Safe rollout default keeps existing deployments working until the private service
+# and database RPC are configured. Switch to pgvector after both are ready.
+RETRIEVAL_BACKEND = os.environ.get("RETRIEVAL_BACKEND", "token_overlap").strip().lower()
+if RETRIEVAL_BACKEND not in {"token_overlap", "pgvector"}:
+    raise RuntimeError("RETRIEVAL_BACKEND must be 'token_overlap' or 'pgvector'")
+if RETRIEVAL_BACKEND == "token_overlap":
+    logger.warning("RETRIEVAL_BACKEND=token_overlap; pgvector retrieval is not active")
+
+# Both cutoffs are provisional and require calibration against labeled claims.
+TOKEN_RELEVANCE_THRESHOLD = 0.45
+VECTOR_RELEVANCE_THRESHOLD = 0.55
+RELEVANCE_THRESHOLD = (
+    VECTOR_RELEVANCE_THRESHOLD if RETRIEVAL_BACKEND == "pgvector" else TOKEN_RELEVANCE_THRESHOLD
+)
+MAX_RETRIEVAL_CANDIDATES = 50
+EMBEDDING_API_URL = os.environ.get("EMBEDDING_API_URL", "").strip()
+EMBEDDING_API_TOKEN = os.environ.get("EMBEDDING_API_TOKEN", "")
 
 _supabase = None
 
@@ -40,13 +59,71 @@ def get_supabase():
     return _supabase
 
 
-def retrieve_context(claim: str, top_k: int = 3, topic: str | None = None) -> list[dict]:
-    """Retrieve matching KB rows without loading a local ML model.
+def get_query_embedding(text: str) -> list[float]:
+    """Request a same-model vector from the private embedding service."""
+    if not EMBEDDING_API_URL or not EMBEDDING_API_TOKEN:
+        raise RuntimeError("Embedding service URL and token must be configured")
 
-    Render's free instance cannot hold Torch plus the embedding model. The KB
-    is small enough to fetch and rank by normalized token overlap, which keeps
-    the API lightweight while preserving the verified-source workflow.
-    """
+    response = requests.post(
+        EMBEDDING_API_URL,
+        headers={"Authorization": f"Bearer {EMBEDDING_API_TOKEN}"},
+        json={"text": text},
+        timeout=30,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if payload.get("model") != EMBEDDING_MODEL_NAME:
+        raise RuntimeError("Embedding service returned an unexpected model")
+
+    embedding = payload.get("embedding")
+    if not isinstance(embedding, list) or len(embedding) != EMBEDDING_DIMENSION:
+        raise RuntimeError("Embedding service returned an invalid vector dimension")
+    if any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in embedding):
+        raise RuntimeError("Embedding service returned non-numeric vector values")
+    vector = [float(value) for value in embedding]
+    if any(not math.isfinite(value) for value in vector):
+        raise RuntimeError("Embedding service returned non-finite vector values")
+    return vector
+
+
+def retrieve_context(claim: str, top_k: int = 3, topic: str | None = None) -> list[dict]:
+    if not claim.strip():
+        return []
+
+    if RETRIEVAL_BACKEND == "pgvector":
+        return _retrieve_vector_context(claim, top_k, topic)
+    return _retrieve_token_overlap_context(claim, top_k, topic)
+
+
+def _retrieve_vector_context(
+    claim: str, top_k: int, topic: str | None
+) -> list[dict]:
+    """Retrieve semantically similar knowledge-base rows through pgvector."""
+    query_embedding = get_query_embedding(claim)
+    result = get_supabase().rpc(
+        "match_healthguard_kb",
+        {
+            "query_embedding": query_embedding,
+            "match_count": MAX_RETRIEVAL_CANDIDATES,
+        },
+    ).execute()
+    ranked = []
+    for document in result.data or []:
+        if topic in {"vaccination", "injection"} and not _category_matches_topic(
+            document.get("category", ""), topic
+        ):
+            continue
+        similarity = float(document.get("similarity", 0))
+        if similarity >= VECTOR_RELEVANCE_THRESHOLD:
+            ranked.append({**document, "similarity": similarity})
+    ranked.sort(key=lambda document: document["similarity"], reverse=True)
+    return ranked[:max(0, top_k)]
+
+
+def _retrieve_token_overlap_context(
+    claim: str, top_k: int, topic: str | None
+) -> list[dict]:
+    """Keep the original lightweight retrieval available during service rollout."""
     query_tokens = _content_tokens(claim)
     if not query_tokens:
         return []
@@ -66,17 +143,12 @@ def retrieve_context(claim: str, top_k: int = 3, topic: str | None = None) -> li
         document_tokens = _content_tokens(document_text)
         if not document_tokens:
             continue
-        overlap = query_tokens & document_tokens
-        similarity = len(overlap) / max(len(query_tokens), 1)
-        if similarity:
+        similarity = len(query_tokens & document_tokens) / len(query_tokens)
+        if similarity >= TOKEN_RELEVANCE_THRESHOLD:
             ranked.append({**document, "similarity": similarity})
 
     ranked.sort(key=lambda document: document["similarity"], reverse=True)
-    return [
-        document
-        for document in ranked[:top_k]
-        if document["similarity"] >= RELEVANCE_THRESHOLD
-    ]
+    return ranked[:max(0, top_k)]
 
 
 def _category_matches_topic(category: str, topic: str) -> bool:
@@ -87,7 +159,7 @@ def _category_matches_topic(category: str, topic: str) -> bool:
 
 
 def _content_tokens(text: str) -> set[str]:
-    """Return meaningful Urdu/Latin tokens for lightweight KB matching."""
+    """Return meaningful Urdu/Latin tokens for the rollout fallback."""
     tokens = set(re.findall(r"[\w\u0600-\u06FF]+", text.lower(), re.UNICODE))
     stop_words = {
         "اور", "کے", "کی", "کا", "سے", "میں", "ہے", "ہیں", "کو", "یہ", "کہ",
@@ -297,8 +369,8 @@ def classify_claim(raw_claim: str) -> dict:
     retrieved = []
     top_similarity = 0.0
     if input_is_roman:
-        # Retrieval runs on Urdu script because token overlap between Latin and Urdu
-        # scripts is low. Transliteration quality also varies between runs, so
+        # The knowledge base is written in Urdu script, so normalize Roman Urdu
+        # first. Transliteration quality varies between runs, so
         # normalize up to 3 times and keep the best-scoring retrieval — one weak
         # translation can no longer lose an otherwise-clear KB match.
         seen_variants = set()

@@ -21,10 +21,15 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
+
+from app.embedding_config import EMBEDDING_DIMENSION, EMBEDDING_MODEL_NAME
+
 SUPABASE_URL = os.environ.get("SUPABASE_URL")
 SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY")
-EMBEDDING_MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"  # 384-dim, matches schema
-EXPECTED_DIM = 384
+EXPECTED_DIM = EMBEDDING_DIMENSION
 KB_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "kb_documents.json")
 
 

@@ -1,8 +1,9 @@
 import json
 import os
 import unittest
-from unittest.mock import patch
 from types import SimpleNamespace
+import requests
+from unittest.mock import patch
 
 
 with patch.dict(
@@ -88,6 +89,29 @@ class ClaimResponseTests(unittest.TestCase):
         self.assertEqual(body["confidence_score"], 82)
         self.assertEqual(body["retrieved_sources"][0]["title"], "WHO source")
         self.assertEqual(body["audio_url"], "/audio/sample.mp3")
+
+    @patch("app.main.record_failure")
+    @patch("app.main.classify_claim")
+    @patch("app.main.allow_request", return_value=True)
+    def test_pipeline_failure_logs_safe_stage_and_status(
+        self, _allow_request, classify_claim, _record_failure
+    ):
+        provider_error = requests.HTTPError("sensitive provider detail")
+        provider_error.response = SimpleNamespace(status_code=401)
+        classify_claim.side_effect = main.ClaimPipelineStageError(
+            "llm_classification", provider_error
+        )
+
+        with self.assertLogs("app.main", level="ERROR") as captured:
+            with self.assertRaises(main.HTTPException):
+                main.check_claim(self.make_request(), "test claim")
+
+        log_message = captured.output[0]
+        self.assertIn("stage=llm_classification", log_message)
+        self.assertIn("exception_type=HTTPError", log_message)
+        self.assertIn("provider_status=401", log_message)
+        self.assertNotIn("sensitive provider detail", log_message)
+        self.assertNotIn("test claim", log_message)
 
 
 if __name__ == "__main__":

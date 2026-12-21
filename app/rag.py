@@ -52,6 +52,13 @@ EMBEDDING_API_TOKEN = os.environ.get("EMBEDDING_API_TOKEN", "")
 _supabase = None
 
 
+class ClaimPipelineStageError(RuntimeError):
+    def __init__(self, stage: str, cause: Exception):
+        self.stage = stage
+        self.cause = cause
+        super().__init__(stage)
+
+
 def get_supabase():
     global _supabase
     if _supabase is None:
@@ -166,6 +173,13 @@ def _content_tokens(text: str) -> set[str]:
         "ایک", "پر", "نے", "the", "and", "of", "to", "is", "are", "a", "an",
     }
     return tokens - stop_words
+
+
+def _retrieve_for_claim(claim: str, topic: str | None) -> list[dict]:
+    try:
+        return retrieve_context(claim, top_k=3, topic=topic)
+    except Exception as exc:
+        raise ClaimPipelineStageError("knowledge_base_retrieval", exc) from exc
 
 
 def call_llm(prompt: str, expect_json: bool = True) -> str:
@@ -379,7 +393,7 @@ def classify_claim(raw_claim: str) -> dict:
             if variant in seen_variants:
                 continue
             seen_variants.add(variant)
-            docs = retrieve_context(variant, top_k=3, topic=interpretation["topic"])
+            docs = _retrieve_for_claim(variant, interpretation["topic"])
             sim = float(docs[0]["similarity"]) if docs else 0.0
             if sim > top_similarity:
                 retrieved, top_similarity = docs, sim
@@ -387,12 +401,12 @@ def classify_claim(raw_claim: str) -> dict:
                 break  # comfortable margin — no need for more variants
         # Raw-claim retrieval as a final fallback
         if top_similarity < RELEVANCE_THRESHOLD:
-            docs_raw = retrieve_context(raw_claim, top_k=3, topic=interpretation["topic"])
+            docs_raw = _retrieve_for_claim(raw_claim, interpretation["topic"])
             sim_raw = float(docs_raw[0]["similarity"]) if docs_raw else 0.0
             if sim_raw > top_similarity:
                 retrieved, top_similarity = docs_raw, sim_raw
     else:
-        retrieved = retrieve_context(raw_claim, top_k=3, topic=interpretation["topic"])
+        retrieved = _retrieve_for_claim(raw_claim, interpretation["topic"])
         top_similarity = float(retrieved[0]["similarity"]) if retrieved else 0.0
 
     # Check relevance: use top similarity score to decide if KB has useful context
@@ -420,13 +434,19 @@ def classify_claim(raw_claim: str) -> dict:
             claim=raw_claim, script_instruction=script_instruction
         )
 
-    llm_response_text = call_llm(prompt)
+    try:
+        llm_response_text = call_llm(prompt)
+    except Exception as exc:
+        raise ClaimPipelineStageError("llm_classification", exc) from exc
 
     try:
         result = json.loads(llm_response_text)
     except json.JSONDecodeError:
         cleaned = llm_response_text.strip().strip("```json").strip("```").strip()
-        result = json.loads(cleaned)
+        try:
+            result = json.loads(cleaned)
+        except json.JSONDecodeError as exc:
+            raise ClaimPipelineStageError("llm_response_parsing", exc) from exc
 
     # Force the KB match flag to match our threshold check
     result["knowledge_base_match"] = kb_match

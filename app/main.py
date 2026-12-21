@@ -24,7 +24,13 @@ from app.privacy import (
     record_failure,
     summary_token_matches,
 )
-from app.rag import call_llm, classify_claim, is_roman_script, to_urdu_script
+from app.rag import (
+    ClaimPipelineStageError,
+    call_llm,
+    classify_claim,
+    is_roman_script,
+    to_urdu_script,
+)
 from app.tts import get_audio as get_cached_audio
 from app.tts import text_to_speech_urdu
 
@@ -90,11 +96,20 @@ def check_claim(request: Request, claim: str = Form(..., max_length=MAX_CLAIM_LE
         )
     try:
         result = classify_claim(claim)
-    except Exception:
+    except Exception as exc:
         record_failure("classification_failures")
+        cause = exc.cause if isinstance(exc, ClaimPipelineStageError) else exc
+        response = getattr(cause, "response", None)
+        provider_status = getattr(response, "status_code", None)
+        error_code = getattr(cause, "code", None)
         logger.error(
-            "Claim classification failed request_id=%s error_type=classification_failure",
+            "Claim classification failed request_id=%s stage=%s exception_type=%s "
+            "provider_status=%s error_code=%s",
             request_id,
+            exc.stage if isinstance(exc, ClaimPipelineStageError) else "unknown",
+            type(cause).__name__,
+            provider_status,
+            error_code,
         )
         raise HTTPException(
             status_code=502,
